@@ -12,7 +12,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.7
-      - run: unzip -o AodClock2.zip && cd AodClock && gradle assembleDebug
+      - run: unzip -o "$(ls -t *.zip | head -1)" && cd AodClock && gradle assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: apk2
