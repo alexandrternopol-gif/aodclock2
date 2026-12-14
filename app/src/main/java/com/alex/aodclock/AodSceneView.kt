@@ -15,8 +15,7 @@ import java.util.Locale
 
 class AodSceneView(context: Context) : View(context) {
     companion object {
-        private val FRAME_SEQUENCE = intArrayOf(0, 1, 2, 3, 22, 23, 24, 25, 26, 27, 28, 29)
-        private const val FRAME_COUNT = 12
+        private const val FRAME_COUNT = 30
         private const val FRAME_DELAY_MS = 100L
         private const val DESIGN_W = 360f
         private const val DESIGN_H = 640f
@@ -35,7 +34,7 @@ class AodSceneView(context: Context) : View(context) {
         override fun run() {
             if (!animationRunning || !isAttachedToWindow) return
             frameIndex = (frameIndex + 1) % FRAME_COUNT
-            loadFrame(FRAME_SEQUENCE[frameIndex])
+            loadFrame(frameIndex)
             invalidate()
             handler.postDelayed(this, FRAME_DELAY_MS)
         }
