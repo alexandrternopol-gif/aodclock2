@@ -1,0 +1,32 @@
+<resources>
+    <string name="app_name">AOD Clock 4.3</string>
+    <string name="subtitle">Часы и светодиод уведомлений на погасшем экране</string>
+    <string name="sec_work">РАБОТА</string>
+    <string name="sw_show_clock">Показывать часы</string>
+    <string name="sw_show_led">Показывать индикатор</string>
+    <string name="work_desc">Включите одно или оба. Когда экран гаснет, они появляются на нём; включили экран, и они исчезают.</string>
+    <string name="sec_perms">РАЗРЕШЕНИЯ</string>
+    <string name="perm_notif_title">Доступ к уведомлениям</string>
+    <string name="perm_notif_desc">Чтобы светодиод узнавал о звонках, СМС и сообщениях.</string>
+    <string name="perm_overlay_title">Показ поверх других приложений</string>
+    <string name="perm_overlay_desc">Чтобы часы могли включаться на погасшем экране.</string>
+    <string name="perm_bg_title">Работа в фоне</string>
+    <string name="perm_bg_desc">Выберите «Без ограничений», иначе система может остановить приложение.</string>
+    <string name="status_on">✓ Включено</string>
+    <string name="status_off">Нужно включить →</string>
+    <string name="sec_led">СВЕТОДИОД</string>
+    <string name="color_call">Звонки</string>
+    <string name="color_sms">СМС</string>
+    <string name="color_other">Остальные уведомления</string>
+    <string name="slider_size">Размер</string>
+    <string name="slider_top">Отступ сверху</string>
+    <string name="slider_right">Отступ справа</string>
+    <string name="btn_test">Проверить светодиод</string>
+    <string name="sys_settings">Системные настройки приложения</string>
+    <string name="log_link">Журнал событий</string>
+    <string name="version">Версия %1$s</string>
+    <string name="log_copy">Скопировать</string>
+    <string name="log_clear">Очистить</string>
+    <string name="log_copied">Скопировано</string>
+    <string name="service_running">AOD Clock работает</string>
+</resources>
