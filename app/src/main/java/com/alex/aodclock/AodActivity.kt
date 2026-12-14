@@ -7,6 +7,7 @@ import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -105,7 +106,7 @@ class AodActivity : Activity() {
     }
     override fun onStart() {
         super.onStart()
-        registerReceiver(tick, IntentFilter(IntentFilter.ACTION_TIME_TICK))
+        registerReceiver(tick, IntentFilter(Intent.ACTION_TIME_TICK))
         Indicator.listener = { applyIndicator(it) }
         applyIndicator(Indicator.level)
         updateClock()
