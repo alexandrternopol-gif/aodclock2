@@ -69,16 +69,17 @@ class AodSceneView(context: Context) : View(context) {
         if (clockVisible) drawClock(canvas)
         frameBitmap?.let { canvas.drawBitmap(it, null, designRect, imagePaint) }
         if (clockVisible) {
-            canvas.drawCircle(156f, 279f, 8f, colonPaint)
-            canvas.drawCircle(156f, 337f, 8f, colonPaint)
+            canvas.drawCircle(180f, 279f, 8f, colonPaint)
+            canvas.drawCircle(180f, 337f, 8f, colonPaint)
         }
         canvas.restoreToCount(save)
     }
     private fun drawClock(canvas: Canvas) {
         val digits = clockText.filter { it.isDigit() }
         if (digits.length != 4) return
-        val xs = floatArrayOf(16f, 60f, 198f, 286f)
-        for (i in 0 until 4) drawDigit(canvas, xs[i], 247f, if (i == 0) 44f else 56f, 116f, digits[i])
+        // Keep both digit pairs evenly spaced around the centered colon.
+        val xs = floatArrayOf(32f, 96f, 208f, 272f)
+        for (i in 0 until 4) drawDigit(canvas, xs[i], 247f, 56f, 116f, digits[i])
     }
     private fun drawDigit(canvas: Canvas, x: Float, y: Float, w: Float, h: Float, c: Char) {
         val active = when (c) {
