@@ -66,41 +66,14 @@ class AodSceneView(context: Context) : View(context) {
         val save = canvas.save()
         canvas.translate(dx, dy)
         canvas.scale(scale, scale)
-        // Layer order: black background -> girl behind digits -> digits -> foreground hand.
-        frameBitmap?.let { canvas.drawBitmap(it, null, designRect, imagePaint) }
         if (clockVisible) drawClock(canvas)
-        frameBitmap?.let { drawForegroundHand(canvas, it) }
+        frameBitmap?.let { canvas.drawBitmap(it, null, designRect, imagePaint) }
         if (clockVisible) {
             canvas.drawCircle(180f, 279f, 8f, colonPaint)
             canvas.drawCircle(180f, 337f, 8f, colonPaint)
         }
         canvas.restoreToCount(save)
     }
-    // Re-draw only the raised hand over the clock digits. The clip follows the hand
-    // contour; the rest of the character remains behind the digit glyphs.
-    private fun drawForegroundHand(canvas: Canvas, bitmap: Bitmap) {
-        val hand = Path().apply {
-            moveTo(218f, 249f)
-            lineTo(220f, 243f)
-            lineTo(225f, 239f)
-            lineTo(229f, 241f)
-            lineTo(233f, 237f)
-            lineTo(237f, 239f)
-            lineTo(241f, 238f)
-            lineTo(246f, 242f)
-            lineTo(249f, 247f)
-            lineTo(246f, 252f)
-            lineTo(240f, 255f)
-            lineTo(232f, 254f)
-            lineTo(225f, 252f)
-            close()
-        }
-        val save = canvas.save()
-        canvas.clipPath(hand)
-        canvas.drawBitmap(bitmap, null, designRect, imagePaint)
-        canvas.restoreToCount(save)
-    }
-
     private fun drawClock(canvas: Canvas) {
         val digits = clockText.filter { it.isDigit() }
         if (digits.length != 4) return
