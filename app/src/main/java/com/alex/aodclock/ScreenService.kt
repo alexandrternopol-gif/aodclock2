@@ -32,6 +32,10 @@ class ScreenService : Service() {
                 val wasShowing = AodActivity.alive
                 EventLog.add(this@ScreenService, "Screen off (clock open: $wasShowing)")
                 if (!wasShowing) {
+                    val pm = getSystemService(PowerManager::class.java)
+                    pm.newWakeLock(
+                        PowerManager.PARTIAL_WAKE_LOCK, "aodclock:screen-off"
+                    ).acquire(5000L)
                     handler.postDelayed({ launchAod() }, 500)
                 }
                 // Кнопка питания просто гасит часы, как обычный экран. Принудительное
