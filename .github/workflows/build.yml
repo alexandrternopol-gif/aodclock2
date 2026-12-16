@@ -7,6 +7,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Install new animation resources
+        run: |
+          unzip -t AOD_Android_resources.zip
+          unzip -o AOD_Android_resources.zip 'app/src/main/*'
+          test "$(find app/src/main/assets/aod -name '*.webp' | wc -l)" -eq 920
+          rm -rf app/src/main/assets/girl
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
