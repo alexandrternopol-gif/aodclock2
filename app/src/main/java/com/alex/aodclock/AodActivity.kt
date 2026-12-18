@@ -93,6 +93,7 @@ class AodActivity : Activity() {
         scene = AodSceneView(this).apply {
             visibility = View.VISIBLE
             setClockVisible(showClock || preview)
+            setCharacterVisible(prefs.getBoolean("show_character", true))
         }
         root.addView(scene, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         ledEnabled = showLed || preview
@@ -108,7 +109,11 @@ class AodActivity : Activity() {
     }
     override fun onStart() {
         super.onStart()
-        ambientBrightness.start()
+        val prefs = getSharedPreferences("aod", MODE_PRIVATE)
+        scene.setClockVisible(prefs.getBoolean("show_clock", true) || preview)
+        scene.setCharacterVisible(prefs.getBoolean("show_character", true))
+        if (prefs.getBoolean("auto_brightness", true)) ambientBrightness.start()
+        else ambientBrightness.stop()
         registerReceiver(tick, IntentFilter(Intent.ACTION_TIME_TICK))
         Indicator.listener = { applyIndicator(it) }
         applyIndicator(Indicator.level)

@@ -17,7 +17,7 @@ class AodSceneView(context: Context) : View(context) {
         private const val SPRITE_Y = 160.0
         private const val FRAME_MS = 50L
         private const val CACHE_SCALE = 2.4f
-        private const val PAD = 10f
+        private const val PAD = 16f
         private val ACTIVE = arrayOf("abcdef","bc","abged","abgcd","fgbc","afgcd","afgecd","abc","abcdefg","abfgcd")
         private val digitX = floatArrayOf(19f,91f,223f,294f)
     }
@@ -36,14 +36,15 @@ class AodSceneView(context: Context) : View(context) {
         require(b.width==w && b.height==h) { "Unexpected mesh texture dimensions: $name" }
         return Part(b,x,y,nx,ny)
     }
-    private val far = part("far",510,866,380,806,16,36)
-    private val near = part("near",305,875,300,797,16,36)
-    private val body = part("body",0,0,880,1064,28,36)
-    private val eyes = part("eyes",369,178,196,92,16,8)
-    private val fingers = part("fingers",655,435,144,120,12,12)
+    private val far by lazy(LazyThreadSafetyMode.NONE) { part("far",510,866,380,806,16,36) }
+    private val near by lazy(LazyThreadSafetyMode.NONE) { part("near",305,875,300,797,16,36) }
+    private val body by lazy(LazyThreadSafetyMode.NONE) { part("body",0,0,880,1064,28,36) }
+    private val eyes by lazy(LazyThreadSafetyMode.NONE) { part("eyes",369,178,196,92,16,8) }
+    private val fingers by lazy(LazyThreadSafetyMode.NONE) { part("fingers",655,435,144,120,12,12) }
     private val digitCache = arrayOfNulls<Bitmap>(10)
     private var digits = intArrayOf(1,2,3,4)
     private var clockVisible = true
+    private var characterVisible = true
     private var hasClock = false
     private var start = SystemClock.uptimeMillis()
     private data class Grip(val x: Double,val y: Double,val angle: Double)
@@ -69,6 +70,13 @@ class AodSceneView(context: Context) : View(context) {
     fun setClockVisible(visible: Boolean) {
         if(clockVisible!=visible){clockVisible=visible;invalidate()}
     }
+    fun setCharacterVisible(visible: Boolean) {
+        if(characterVisible!=visible) {
+            characterVisible=visible
+            if(visible)start=SystemClock.uptimeMillis()
+            invalidate()
+        }
+    }
     override fun onAttachedToWindow(){super.onAttachedToWindow();start=SystemClock.uptimeMillis();invalidate()}
     override fun onWindowVisibilityChanged(visibility: Int){super.onWindowVisibilityChanged(visibility);if(visibility==VISIBLE)invalidate()}
 
@@ -76,15 +84,21 @@ class AodSceneView(context: Context) : View(context) {
         super.onDraw(canvas)
         canvas.drawColor(Color.BLACK)
         if(!clockVisible || width==0 || height==0)return
+        val scale=minOf(width/W,height/H)
+        val save=canvas.save()
+        canvas.translate((width-W*scale)/2f,(height-H*scale)/2f);canvas.scale(scale,scale)
+        if(!characterVisible) {
+            for(i in 0..3)drawDigit(canvas,i,0f,0f,0)
+            canvas.drawCircle(180f,286f,7.5f,white);canvas.drawCircle(180f,333f,7.5f,white)
+            canvas.restoreToCount(save)
+            return // No character textures or recurring animation ticks in clock-only mode.
+        }
         val now=SystemClock.uptimeMillis();val elapsed=now-start;val time=elapsed/1000.0
         // The approved gentle lift: a single smooth gesture in each nine-second cycle.
         val cycle=time%9.0
         val lift=if(cycle in 8.1..8.95)sin(Math.PI*(cycle-8.1)/.85) else 0.0
         val dx=4.0*lift;val dy=-6.0*lift;val g=grip(now)
         val pose=AodRigPose(time,g.x+dx,g.y+dy,g.angle)
-        val scale=minOf(width/W,height/H)
-        val save=canvas.save()
-        canvas.translate((width-W*scale)/2f,(height-H*scale)/2f);canvas.scale(scale,scale)
         // Digits one, two and four remain behind the character. Digit three
         // is a movable object with lower/back and upper/front depth sections.
         for(i in 0..3)if(i!=2)drawDigit(canvas,i,0f,0f,0)
@@ -134,9 +148,53 @@ class AodSceneView(context: Context) : View(context) {
         val paths=mapOf('a' to hor(half),'g' to hor(mid),'d' to hor(103f-half),
             'f' to vert(half,half+gap,mid-gap),'b' to vert(54f-half,half+gap,mid-gap),
             'e' to vert(half,mid+gap,103f-half-gap),'c' to vert(54f-half,mid+gap,103f-half-gap))
-        val glow=Paint(Paint.ANTI_ALIAS_FLAG).apply {color=0x8CFFFFFF.toInt();maskFilter=BlurMaskFilter(6.4f/CACHE_SCALE,BlurMaskFilter.Blur.NORMAL)}
-        for(key in ACTIVE[n])paths[key]?.let {c.drawPath(it,glow)}
         for(key in ACTIVE[n])paths[key]?.let {c.drawPath(it,white)}
+        addGlow(b)
         return b
+    }
+
+    /** Bake the visible light halo into the digit's alpha bitmap. Unlike
+     * Paint's mask filter this is independent of hardware/Canvas blur support.
+     * Each digit is generated just once, not once per animation frame. */
+    private fun addGlow(b: Bitmap) {
+        val w=b.width;val h=b.height
+        val pixels=IntArray(w*h)
+        b.getPixels(pixels,0,w,0,0,w,h)
+        val a=IntArray(pixels.size) { pixels[it] ushr 24 }
+        val blur=a.copyOf()
+        val temp=IntArray(a.size)
+        val radius=(4.2f*CACHE_SCALE).roundToInt().coerceAtLeast(1)
+        val window=2*radius+1
+        // Three separable box passes approximate a Gaussian at a small cost.
+        repeat(3) {
+            for(y in 0 until h) {
+                val row=y*w
+                var sum=0
+                for(x in 0..minOf(radius,w-1))sum+=blur[row+x]
+                for(x in 0 until w) {
+                    temp[row+x]=(sum+window/2)/window
+                    val remove=x-radius;val add=x+radius+1
+                    if(remove>=0)sum-=blur[row+remove]
+                    if(add<w)sum+=blur[row+add]
+                }
+            }
+            for(x in 0 until w) {
+                var sum=0
+                for(y in 0..minOf(radius,h-1))sum+=temp[y*w+x]
+                for(y in 0 until h) {
+                    blur[y*w+x]=(sum+window/2)/window
+                    val remove=y-radius;val add=y+radius+1
+                    if(remove>=0)sum-=temp[remove*w+x]
+                    if(add<h)sum+=temp[add*w+x]
+                }
+            }
+        }
+        for(i in pixels.indices) {
+            val core=a[i]
+            val halo=(blur[i]*83+50)/100
+            val alpha=core+((255-core)*halo+127)/255
+            pixels[i]=(alpha shl 24) or 0x00ffffff
+        }
+        b.setPixels(pixels,0,w,0,0,w,h)
     }
 }

@@ -33,6 +33,8 @@ class MainActivity : Activity() {
     private val palette = intArrayOf(Color.rgb(255,20,20), Color.rgb(255,220,0), Color.rgb(0,255,60), Color.rgb(40,140,255), Color.WHITE)
     private lateinit var clockSwitch: Switch
     private lateinit var ledSwitch: Switch
+    private lateinit var characterSwitch: Switch
+    private lateinit var brightnessSwitch: Switch
     private lateinit var stNotif: TextView
     private lateinit var stOverlay: TextView
     private lateinit var stBattery: TextView
@@ -57,6 +59,17 @@ class MainActivity : Activity() {
         }
         work.addView(ledSwitch)
         work.addView(tv(getString(R.string.work_desc), 13f, textDim).apply { setPadding(0, dp(6), 0, 0) })
+        work.addView(divider())
+        characterSwitch = Switch(this).apply {
+            text = getString(R.string.sw_show_character); setTextColor(textMain); textSize = 17f
+            setOnCheckedChangeListener { _, on -> if (!updating) prefs.edit().putBoolean("show_character", on).apply() }
+        }
+        work.addView(characterSwitch); work.addView(divider())
+        brightnessSwitch = Switch(this).apply {
+            text = getString(R.string.sw_auto_brightness); setTextColor(textMain); textSize = 17f
+            setOnCheckedChangeListener { _, on -> if (!updating) prefs.edit().putBoolean("auto_brightness", on).apply() }
+        }
+        work.addView(brightnessSwitch)
         root.addView(work)
         root.addView(sectionTitle(getString(R.string.sec_perms)))
         val perms = card()
@@ -111,6 +124,8 @@ class MainActivity : Activity() {
         updating = true
         clockSwitch.isChecked = prefs.getBoolean("show_clock", true)
         ledSwitch.isChecked = prefs.getBoolean("show_led", false)
+        characterSwitch.isChecked = prefs.getBoolean("show_character", true)
+        brightnessSwitch.isChecked = prefs.getBoolean("auto_brightness", true)
         updating = false
         mark(stNotif, isListenerEnabled())
         mark(stOverlay, Settings.canDrawOverlays(this))
