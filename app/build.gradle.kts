@@ -11,10 +11,11 @@ android {
         applicationId = "com.alex.aodclock2"
         minSdk = 27
         targetSdk = 36
-        versionCode = 16
-        versionName = "4.5"
+        versionCode = 18
+        versionName = "4.7-Rig"
     }
 
+    // Один и тот же ключ для всех сборок, чтобы обновления ставились поверх
     signingConfigs {
         getByName("debug") {
             storeFile = file("debug.keystore")

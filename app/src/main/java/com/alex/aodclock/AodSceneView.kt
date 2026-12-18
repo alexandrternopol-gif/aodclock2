@@ -1,144 +1,142 @@
 package com.alex.aodclock
 
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.RectF
+import android.graphics.*
+import android.os.SystemClock
 import android.view.View
-import android.os.Handler
-import android.os.Looper
-import java.util.Locale
+import kotlin.math.*
 
+/** Native layered character rig, revision 2 approved in the animation preview.
+ * The five texture surfaces are loaded once; articulated joints are evaluated
+ * from time and hand-contact position, at 20 FPS only while AOD is visible. */
 class AodSceneView(context: Context) : View(context) {
     companion object {
-        private const val FRAME_COUNT = 30
-        private const val FRAME_DELAY_MS = 100L
-        private const val DESIGN_W = 360f
-        private const val DESIGN_H = 640f
+        private const val W = 360f
+        private const val H = 640f
+        private const val SPRITE_X = 107.0
+        private const val SPRITE_Y = 160.0
+        private const val FRAME_MS = 50L
+        private const val CACHE_SCALE = 2.4f
+        private const val PAD = 10f
+        private val ACTIVE = arrayOf("abcdef","bc","abged","abgcd","fgbc","afgcd","afgecd","abc","abcdefg","abfgcd")
+        private val digitX = floatArrayOf(19f,91f,223f,294f)
     }
-    private val handler = Handler(Looper.getMainLooper())
-    private var frameIndex = 0
-    private var frameBitmap: Bitmap? = null
-    private var clockText = "12:34"
-    private var clockVisible = true
-    private var animationRunning = false
-    private val digitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.FILL }
-    private val colonPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.FILL; setShadowLayer(9f, 0f, 0f, Color.WHITE) }
-    private val imagePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    private val designRect = RectF(0f, 0f, DESIGN_W, DESIGN_H)
-    private val frameTick = object : Runnable {
-        override fun run() {
-            if (!animationRunning || !isAttachedToWindow) return
-            frameIndex = (frameIndex + 1) % FRAME_COUNT
-            loadFrame(frameIndex)
-            invalidate()
-            handler.postDelayed(this, FRAME_DELAY_MS)
+    private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val white = Paint(Paint.ANTI_ALIAS_FLAG).apply { color=Color.WHITE; style=Paint.Style.FILL }
+    private val partPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private class Part(val bitmap: Bitmap, val x: Int, val y: Int, val cols: Int, val rows: Int) {
+        val rest = Array((cols+1)*(rows+1)) { i ->
+            AodRigPose.P(x+bitmap.width*(i%(cols+1)).toDouble()/cols,y+bitmap.height*(i/(cols+1)).toDouble()/rows)
         }
+        val verts = FloatArray(rest.size*2)
     }
-    init {
-        setBackgroundColor(Color.BLACK)
-        setLayerType(LAYER_TYPE_SOFTWARE, null)
-        loadFrame(0)
+    private fun part(name: String, x: Int, y: Int, w: Int,h: Int,nx: Int,ny: Int): Part {
+        val opts=BitmapFactory.Options().apply { inScaled=false; inPreferredConfig=Bitmap.Config.ARGB_8888 }
+        val b=context.assets.open("aod_rig/$name.webp").use { checkNotNull(BitmapFactory.decodeStream(it,null,opts)) }
+        require(b.width==w && b.height==h) { "Unexpected mesh texture dimensions: $name" }
+        return Part(b,x,y,nx,ny)
     }
-    fun setClockVisible(visible: Boolean) { if (clockVisible != visible) { clockVisible = visible; invalidate() } }
-    fun setClockText(value: String) { if (clockText != value) { clockText = value; invalidate() } }
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        animationRunning = true
-        handler.removeCallbacks(frameTick)
-        handler.postDelayed(frameTick, FRAME_DELAY_MS)
+    private val far = part("far",510,866,380,806,16,36)
+    private val near = part("near",305,875,300,797,16,36)
+    private val body = part("body",0,0,880,1064,28,36)
+    private val eyes = part("eyes",369,178,196,92,16,8)
+    private val fingers = part("fingers",655,435,144,120,12,12)
+    private val digitCache = arrayOfNulls<Bitmap>(10)
+    private var digits = intArrayOf(1,2,3,4)
+    private var clockVisible = true
+    private var hasClock = false
+    private var start = SystemClock.uptimeMillis()
+    private data class Grip(val x: Double,val y: Double,val angle: Double)
+    private fun gripFor(n: Int): Grip = if(ACTIVE[n].contains('a')) Grip(0.0,0.0,0.0) else Grip(20.8,2.4,-7.0)
+    private var gripFrom=gripFor(3)
+    private var gripTo=gripFrom
+    private var gripAt=start
+    private fun grip(now: Long): Grip {
+        val f=AodRigPose.smooth(0.0,400.0,(now-gripAt).toDouble())
+        fun lerp(a: Double,b: Double)=a+(b-a)*f
+        return Grip(lerp(gripFrom.x,gripTo.x),lerp(gripFrom.y,gripTo.y),lerp(gripFrom.angle,gripTo.angle))
     }
-    override fun onDetachedFromWindow() {
-        animationRunning = false
-        handler.removeCallbacks(frameTick)
-        super.onDetachedFromWindow()
+
+    init { setBackgroundColor(Color.BLACK) }
+    fun setClockText(value: String) {
+        val parsed=value.mapNotNull { ch -> Character.digit(ch,10).takeIf { it in 0..9 } }.toIntArray()
+        if(parsed.size!=4)return
+        val now=SystemClock.uptimeMillis()
+        if(!hasClock) { gripTo=gripFor(parsed[2]);gripFrom=gripTo;gripAt=now;hasClock=true }
+        else if(parsed[2]!=digits[2]) { gripFrom=grip(now);gripTo=gripFor(parsed[2]);gripAt=now }
+        if(!digits.contentEquals(parsed)){digits=parsed;invalidate()}
     }
+    fun setClockVisible(visible: Boolean) {
+        if(clockVisible!=visible){clockVisible=visible;invalidate()}
+    }
+    override fun onAttachedToWindow(){super.onAttachedToWindow();start=SystemClock.uptimeMillis();invalidate()}
+    override fun onWindowVisibilityChanged(visibility: Int){super.onWindowVisibilityChanged(visibility);if(visibility==VISIBLE)invalidate()}
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         canvas.drawColor(Color.BLACK)
-        val scale = minOf(width / DESIGN_W, height / DESIGN_H)
-        val dx = (width - DESIGN_W * scale) / 2f
-        val dy = (height - DESIGN_H * scale) / 2f
-        val save = canvas.save()
-        canvas.translate(dx, dy)
-        canvas.scale(scale, scale)
-        if (clockVisible) drawClock(canvas)
-        frameBitmap?.let { canvas.drawBitmap(it, null, designRect, imagePaint) }
-        if (clockVisible) {
-            canvas.drawCircle(180f, 279f, 8f, colonPaint)
-            canvas.drawCircle(180f, 337f, 8f, colonPaint)
-        }
+        if(!clockVisible || width==0 || height==0)return
+        val now=SystemClock.uptimeMillis();val elapsed=now-start;val time=elapsed/1000.0
+        // The approved gentle lift: a single smooth gesture in each nine-second cycle.
+        val cycle=time%9.0
+        val lift=if(cycle in 8.1..8.95)sin(Math.PI*(cycle-8.1)/.85) else 0.0
+        val dx=4.0*lift;val dy=-6.0*lift;val g=grip(now)
+        val pose=AodRigPose(time,g.x+dx,g.y+dy,g.angle)
+        val scale=minOf(width/W,height/H)
+        val save=canvas.save()
+        canvas.translate((width-W*scale)/2f,(height-H*scale)/2f);canvas.scale(scale,scale)
+        // Digits one, two and four remain behind the character. Digit three
+        // is a movable object with lower/back and upper/front depth sections.
+        for(i in 0..3)if(i!=2)drawDigit(canvas,i,0f,0f,0)
+        drawDigit(canvas,2,dx.toFloat(),dy.toFloat(),1)
+        drawPart(canvas,far,pose,-1)
+        drawPart(canvas,near,pose,1)
+        drawPart(canvas,body,pose,0)
+        if(pose.blink>.001)drawPart(canvas,eyes,pose,0,pose.blink.toFloat())
+        drawDigit(canvas,2,dx.toFloat(),dy.toFloat(),2)
+        drawPart(canvas,fingers,pose,0)
+        canvas.drawCircle(180f,286f,7.5f,white);canvas.drawCircle(180f,333f,7.5f,white)
         canvas.restoreToCount(save)
+        if(isAttachedToWindow && windowVisibility==VISIBLE)postInvalidateDelayed(FRAME_MS-elapsed%FRAME_MS)
     }
-    private fun drawClock(canvas: Canvas) {
-        val digits = clockText.filter { it.isDigit() }
-        if (digits.length != 4) return
-        // Keep both digit pairs evenly spaced around the centered colon.
-        val xs = floatArrayOf(32f, 96f, 208f, 272f)
-        for (i in 0 until 4) drawDigit(canvas, xs[i], 247f, 56f, 116f, digits[i])
+    private fun drawPart(c: Canvas, part: Part, pose: AodRigPose, leg: Int, opacity: Float=1f) {
+        for(i in part.rest.indices) {
+            val p=if(leg==0)pose.bodyVertex(part.rest[i]) else pose.legVertex(part.rest[i],leg>0)
+            part.verts[2*i]=(SPRITE_X+AodRigPose.SPRITE_SCALE*p.x).toFloat()
+            part.verts[2*i+1]=(SPRITE_Y+AodRigPose.SPRITE_SCALE*p.y).toFloat()
+        }
+        partPaint.alpha=(255*opacity).roundToInt().coerceIn(0,255)
+        c.drawBitmapMesh(part.bitmap,part.cols,part.rows,part.verts,0,null,0,partPaint)
     }
-    private fun drawDigit(canvas: Canvas, x: Float, y: Float, w: Float, h: Float, c: Char) {
-        val active = when (c) {
-            '0' -> "abcdef"; '1' -> "bc"; '2' -> "abged"; '3' -> "abgcd"
-            '4' -> "fgbc"; '5' -> "afgcd"; '6' -> "afgecd"; '7' -> "abc"
-            '8' -> "abcdefg"; '9' -> "abfgcd"; else -> ""
-        }
-        val t = 9f
-        val mid = y + h / 2f
-        val bevel = 5f
-        val horizontal = listOf(
-            "a" to floatArrayOf(x + t, y, x + w - t, y + t),
-            "g" to floatArrayOf(x + t, mid - t / 2f, x + w - t, mid + t / 2f),
-            "d" to floatArrayOf(x + t, y + h - t, x + w - t, y + h)
-        )
-        val vertical = listOf(
-            "f" to floatArrayOf(x, y + t, x + t, mid - bevel),
-            "b" to floatArrayOf(x + w - t, y + t, x + w, mid - bevel),
-            "e" to floatArrayOf(x, mid + bevel, x + t, y + h - t),
-            "c" to floatArrayOf(x + w - t, mid + bevel, x + w, y + h - t)
-        )
-        for ((name, r) in horizontal) if (name in active) {
-            val p = Path().apply {
-                moveTo(r[0] + bevel, r[1]); lineTo(r[2] - bevel, r[1])
-                lineTo(r[2], (r[1] + r[3]) / 2f); lineTo(r[2] - bevel, r[3])
-                lineTo(r[0] + bevel, r[3]); lineTo(r[0], (r[1] + r[3]) / 2f); close()
-            }
-            drawGlowing(canvas, p)
-        }
-        for ((name, r) in vertical) if (name in active) {
-            val p = Path().apply {
-                moveTo(r[0], r[1] + bevel); lineTo((r[0] + r[2]) / 2f, r[1])
-                lineTo(r[2], r[1] + bevel); lineTo(r[2], r[3] - bevel)
-                lineTo((r[0] + r[2]) / 2f, r[3]); lineTo(r[0], r[3] - bevel); close()
-            }
-            drawGlowing(canvas, p)
-        }
+
+    private fun drawDigit(c: Canvas,index: Int,dx: Float,dy: Float,layer: Int) {
+        val bitmap=digitCache[digits[index]] ?: makeDigit(digits[index]).also {digitCache[digits[index]]=it}
+        val l=digitX[index]+dx-PAD;val top=257f+dy-PAD
+        val save=c.save()
+        if(layer==1)c.clipRect(0f,324f+dy,W,H)
+        if(layer==2)c.clipRect(0f,0f,W,324f+dy)
+        c.drawBitmap(bitmap,null,RectF(l,top,l+bitmap.width/CACHE_SCALE,top+bitmap.height/CACHE_SCALE),bitmapPaint)
+        c.restoreToCount(save)
     }
-    private fun drawGlowing(canvas: Canvas, path: Path) {
-        digitPaint.setShadowLayer(10f, 0f, 0f, Color.WHITE)
-        canvas.drawPath(path, digitPaint)
-        digitPaint.clearShadowLayer()
-        canvas.drawPath(path, digitPaint)
-    }
-    private fun loadFrame(index: Int) {
-        val name = String.format(Locale.US, "girl/girl_%02d.webp", index)
-        try {
-            context.assets.open(name).use { stream ->
-                val decoded = BitmapFactory.decodeStream(stream)
-                if (decoded == null) {
-                    EventLog.add(context, "Animation frame decode returned null: $name")
-                    return
-                }
-                val old = frameBitmap
-                frameBitmap = decoded
-                if (old != null && old !== decoded && !old.isRecycled) old.recycle()
-            }
-        } catch (e: Exception) {
-            EventLog.add(context, "Animation frame load failed: $name; ${e.javaClass.simpleName}: ${e.message}")
+    /** Build the same seven-segment polygons as the reference; only ten small
+     * images can ever be cached and no texture is re-decoded during animation. */
+    private fun makeDigit(n: Int): Bitmap {
+        val b=Bitmap.createBitmap(ceil((54f+2*PAD)*CACHE_SCALE).toInt(),ceil((103f+2*PAD)*CACHE_SCALE).toInt(),Bitmap.Config.ARGB_8888)
+        val c=Canvas(b)
+        c.scale(CACHE_SCALE,CACHE_SCALE);c.translate(PAD,PAD)
+        val t=9.7f;val half=t/2;val mid=103f/2;val gap=2.2f
+        fun poly(vararg p: Float): Path = Path().apply {moveTo(p[0],p[1]);for(i in 2 until p.size step 2)lineTo(p[i],p[i+1]);close()}
+        fun hor(yy: Float): Path {
+            val l=half+gap;val r=54f-half-gap
+            return poly(l+half,yy-half,r-half,yy-half,r,yy,r-half,yy+half,l+half,yy+half,l,yy)
         }
+        fun vert(xx: Float,top: Float,bottom: Float)=poly(xx,top,xx+half,top+half,xx+half,bottom-half,xx,bottom,xx-half,bottom-half,xx-half,top+half)
+        val paths=mapOf('a' to hor(half),'g' to hor(mid),'d' to hor(103f-half),
+            'f' to vert(half,half+gap,mid-gap),'b' to vert(54f-half,half+gap,mid-gap),
+            'e' to vert(half,mid+gap,103f-half-gap),'c' to vert(54f-half,mid+gap,103f-half-gap))
+        val glow=Paint(Paint.ANTI_ALIAS_FLAG).apply {color=0x8CFFFFFF.toInt();maskFilter=BlurMaskFilter(6.4f/CACHE_SCALE,BlurMaskFilter.Blur.NORMAL)}
+        for(key in ACTIVE[n])paths[key]?.let {c.drawPath(it,glow)}
+        for(key in ACTIVE[n])paths[key]?.let {c.drawPath(it,white)}
+        return b
     }
 }

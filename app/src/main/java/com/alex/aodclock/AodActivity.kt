@@ -36,6 +36,7 @@ class AodActivity : Activity() {
     }
     private val born = SystemClock.elapsedRealtime()
     private lateinit var scene: AodSceneView
+    private lateinit var ambientBrightness: AodBrightness
     private lateinit var dot: View
     private lateinit var dotShape: GradientDrawable
     private var pulse: ObjectAnimator? = null
@@ -71,6 +72,7 @@ class AodActivity : Activity() {
         current = this
         EventLog.add(this, "Clock opened")
         preview = intent.getBooleanExtra("preview", false)
+        ambientBrightness = AodBrightness(this)
         Indicator.loadColors(this)
         setShowWhenLocked(true)
         setTurnScreenOn(true)
@@ -106,6 +108,7 @@ class AodActivity : Activity() {
     }
     override fun onStart() {
         super.onStart()
+        ambientBrightness.start()
         registerReceiver(tick, IntentFilter(Intent.ACTION_TIME_TICK))
         Indicator.listener = { applyIndicator(it) }
         applyIndicator(Indicator.level)
@@ -113,6 +116,7 @@ class AodActivity : Activity() {
         if (preview) previewHandler.postDelayed(previewStep, 4000)
     }
     override fun onStop() {
+        ambientBrightness.stop()
         super.onStop()
         unregisterReceiver(tick)
         Indicator.listener = null
