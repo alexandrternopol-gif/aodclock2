@@ -39,6 +39,8 @@ class AodSceneView(context: Context) : View(context) {
     private val far by lazy(LazyThreadSafetyMode.NONE) { part("far",510,866,380,806,16,36) }
     private val near by lazy(LazyThreadSafetyMode.NONE) { part("near",305,875,300,797,16,36) }
     private val body by lazy(LazyThreadSafetyMode.NONE) { part("body",0,0,880,1064,28,36) }
+    private val tie by lazy(LazyThreadSafetyMode.NONE) { part("tie",415,450,110,335,14,28) }
+    private val head by lazy(LazyThreadSafetyMode.NONE) { part("head",240,0,380,405,28,30) }
     private val eyes by lazy(LazyThreadSafetyMode.NONE) { part("eyes",369,178,196,92,16,8) }
     private val fingers by lazy(LazyThreadSafetyMode.NONE) { part("fingers",655,435,144,120,12,12) }
     private val digitCache = arrayOfNulls<Bitmap>(10)
@@ -48,7 +50,7 @@ class AodSceneView(context: Context) : View(context) {
     private var hasClock = false
     private var start = SystemClock.uptimeMillis()
     private data class Grip(val x: Double,val y: Double,val angle: Double)
-    private fun gripFor(n: Int): Grip = if(ACTIVE[n].contains('a')) Grip(0.0,0.0,0.0) else Grip(20.8,2.4,-7.0)
+    private fun gripFor(n: Int): Grip = if(ACTIVE[n].contains('a')) Grip(0.0,0.0,0.0) else Grip(20.2,7.0,50.0)
     private var gripFrom=gripFor(3)
     private var gripTo=gripFrom
     private var gripAt=start
@@ -106,7 +108,9 @@ class AodSceneView(context: Context) : View(context) {
         drawPart(canvas,far,pose,-1)
         drawPart(canvas,near,pose,1)
         drawPart(canvas,body,pose,0)
-        if(pose.blink>.001)drawPart(canvas,eyes,pose,0,pose.blink.toFloat())
+        drawPart(canvas,tie,pose,4)
+        drawPart(canvas,head,pose,2)
+        if(pose.blink>.001)drawPart(canvas,eyes,pose,3,pose.blink.toFloat())
         drawDigit(canvas,2,dx.toFloat(),dy.toFloat(),2)
         drawPart(canvas,fingers,pose,0)
         canvas.drawCircle(180f,286f,7.5f,white);canvas.drawCircle(180f,333f,7.5f,white)
@@ -115,7 +119,7 @@ class AodSceneView(context: Context) : View(context) {
     }
     private fun drawPart(c: Canvas, part: Part, pose: AodRigPose, leg: Int, opacity: Float=1f) {
         for(i in part.rest.indices) {
-            val p=if(leg==0)pose.bodyVertex(part.rest[i]) else pose.legVertex(part.rest[i],leg>0)
+            val p=when(leg){0->pose.bodyVertex(part.rest[i]);2->pose.headVertex(part.rest[i]);3->pose.torsoVertex(part.rest[i]);4->pose.tieVertex(part.rest[i]);else->pose.legVertex(part.rest[i],leg>0)}
             part.verts[2*i]=(SPRITE_X+AodRigPose.SPRITE_SCALE*p.x).toFloat()
             part.verts[2*i+1]=(SPRITE_Y+AodRigPose.SPRITE_SCALE*p.y).toFloat()
         }

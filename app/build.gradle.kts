@@ -11,8 +11,8 @@ android {
         applicationId = "com.alex.aodclock2"
         minSdk = 27
         targetSdk = 36
-        versionCode = 19
-        versionName = "4.8"
+        versionCode = 20
+        versionName = "4.9"
     }
 
     // Один и тот же ключ для всех сборок, чтобы обновления ставились поверх
